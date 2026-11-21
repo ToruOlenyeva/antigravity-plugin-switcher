@@ -37,7 +37,16 @@
         serverError: "服务响应异常",
         unknownError: "未知错误",
         loadFailed: "加载失败: ",
-        toastLangSwitched: "已切换为中文（重开标签页可刷新外层标题）"
+        toastLangSwitched: "已切换为中文（重开标签页可刷新外层标题）",
+        searchLabel: "搜索插件",
+        searchPlaceholder: "搜索插件名称、目录 ID 或简介...",
+        searchClearAria: "清空搜索",
+        filterGroupAria: "按启用状态筛选",
+        filterAll: "全部",
+        filterEnabled: "已启用",
+        filterDisabled: "未启用",
+        emptyFilterResult: "未找到匹配的插件",
+        clearFiltersBtn: "清空筛选"
       },
       en: {
         appTitle: "Project Plugin Switcher",
@@ -75,6 +84,15 @@
         serverError: "Server error",
         unknownError: "Unknown error",
         loadFailed: "Failed to load: ",
-        toastLangSwitched: "Switched to English (Reopen tab to refresh outer title)"
+        toastLangSwitched: "Switched to English (Reopen tab to refresh outer title)",
+        searchLabel: "Search plugins",
+        searchPlaceholder: "Search plugin name, directory ID, or description...",
+        searchClearAria: "Clear search",
+        filterGroupAria: "Filter by status",
+        filterAll: "All",
+        filterEnabled: "Enabled",
+        filterDisabled: "Disabled",
+        emptyFilterResult: "No matching plugins found",
+        clearFiltersBtn: "Reset filters"
       }
     };

@@ -372,6 +372,156 @@
       flex: 1;
     }
 
+    .visually-hidden {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      white-space: nowrap;
+    }
+
+    /* 插件实时搜索与状态筛选栏 */
+    .plugin-filter-bar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+    }
+    .search-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-icon {
+      position: absolute;
+      left: 9px;
+      width: 13px;
+      height: 13px;
+      color: var(--text-muted);
+      pointer-events: none;
+      flex-shrink: 0;
+    }
+    .search-input {
+      width: 100%;
+      height: 30px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 0 28px 0 30px;
+      color: var(--text-main);
+      font-size: 12px;
+      font-family: inherit;
+      user-select: text;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .search-input::placeholder {
+      color: var(--text-muted);
+    }
+    .search-input:hover {
+      border-color: var(--border-hover);
+    }
+    .search-input:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+      border-color: var(--primary);
+      background: var(--bg-surface);
+    }
+    .search-input::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .search-clear-btn {
+      position: absolute;
+      right: 5px;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--text-muted);
+      border: none;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .search-clear-btn:hover {
+      background: var(--border-subtle);
+      color: var(--text-main);
+    }
+    .search-clear-btn:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+    }
+    .search-clear-btn[hidden] {
+      display: none;
+    }
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .filter-pill {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
+      font-size: 11px;
+      font-weight: 500;
+      gap: 5px;
+    }
+    .filter-pill:hover {
+      background: var(--card-hover-bg);
+      color: var(--text-main);
+      border-color: var(--border-hover);
+    }
+    .filter-pill:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+    }
+    .filter-pill.active {
+      background: rgba(0, 122, 204, 0.12);
+      color: var(--primary);
+      border-color: rgba(0, 122, 204, 0.38);
+      font-weight: 600;
+    }
+    .filter-pill-count {
+      font-size: 10px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
+      line-height: 1.4;
+    }
+    .filter-pill.active .filter-pill-count {
+      color: var(--primary);
+      border-color: rgba(0, 122, 204, 0.25);
+    }
+    .plugin-empty-state {
+      background: var(--bg-surface);
+      border: 1px dashed var(--border-hover);
+      border-radius: 8px;
+      padding: 18px 12px;
+      text-align: center;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+
     /* 插件列表 */
     .plugin-list {
       display: flex;

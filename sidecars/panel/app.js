@@ -14,6 +14,8 @@
     let currentActiveWorkspaceUris = [];
     let batchSelectedProjectIds = new Set();
     let localEditedPlugins = {};
+    let pluginSearchQuery = "";
+    let pluginStatusFilter = "all";
     let resetConfirmTimer = null;
     let isViewportIntersecting = true;
     const clientInstanceId = "cid_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
@@ -142,8 +144,33 @@
         defaultOpt.textContent = t.defaultProfile;
       }
 
+      const searchLabelEl = document.getElementById("pluginSearchLabel");
+      if (searchLabelEl) searchLabelEl.textContent = t.searchLabel;
+
+      const searchInputEl = document.getElementById("pluginSearchInput");
+      if (searchInputEl) searchInputEl.placeholder = t.searchPlaceholder;
+
+      const searchClearEl = document.getElementById("pluginSearchClearBtn");
+      if (searchClearEl) {
+        searchClearEl.setAttribute("aria-label", t.searchClearAria);
+        searchClearEl.title = t.searchClearAria;
+      }
+
+      const filterGroupEl = document.getElementById("pluginStatusFilters");
+      if (filterGroupEl) filterGroupEl.setAttribute("aria-label", t.filterGroupAria);
+
+      const labelAllEl = document.getElementById("filterLabelAll");
+      if (labelAllEl) labelAllEl.textContent = t.filterAll;
+
+      const labelEnabledEl = document.getElementById("filterLabelEnabled");
+      if (labelEnabledEl) labelEnabledEl.textContent = t.filterEnabled;
+
+      const labelDisabledEl = document.getElementById("filterLabelDisabled");
+      if (labelDisabledEl) labelDisabledEl.textContent = t.filterDisabled;
+
       renderCustomDropdownMenu();
       updateStatusNote();
+      updateFilterBarUI();
       if (state.plugins && state.plugins.length > 0) {
         renderPluginCards();
       }
@@ -729,12 +756,147 @@
       return wrap;
     }
 
+    function matchesPluginSearch(p, query, t) {
+      const normalized = String(query || "").trim().toLowerCase();
+      if (!normalized) return true;
+      const tokens = normalized.split(/\s+/).filter(Boolean);
+      const displayTitle = p.dir === "plugin-switcher" ? t.selfPluginTitle : (p.displayName || p.name || "");
+      const displayDesc = p.dir === "plugin-switcher" ? t.selfPluginDesc : (p.description || "");
+      const haystack = [
+        displayTitle,
+        p.displayName || "",
+        p.name || "",
+        p.dir || "",
+        displayDesc,
+        p.description || ""
+      ].join(" ").toLowerCase();
+      return tokens.every((tok) => haystack.includes(tok));
+    }
+
+    function updateFilterBarUI() {
+      const t = I18N[currentLang];
+      const plugins = state.plugins || [];
+      let allCount = 0;
+      let enabledCount = 0;
+      let disabledCount = 0;
+
+      for (const p of plugins) {
+        if (!matchesPluginSearch(p, pluginSearchQuery, t)) continue;
+        allCount += 1;
+        if (localEditedPlugins[p.dir]) enabledCount += 1;
+        else disabledCount += 1;
+      }
+
+      const countAllEl = document.getElementById("filterCountAll");
+      const countEnabledEl = document.getElementById("filterCountEnabled");
+      const countDisabledEl = document.getElementById("filterCountDisabled");
+      if (countAllEl) countAllEl.textContent = String(allCount);
+      if (countEnabledEl) countEnabledEl.textContent = String(enabledCount);
+      if (countDisabledEl) countDisabledEl.textContent = String(disabledCount);
+
+      const clearBtn = document.getElementById("pluginSearchClearBtn");
+      if (clearBtn) {
+        clearBtn.hidden = !String(pluginSearchQuery || "").length;
+      }
+
+      const filterBtns = document.querySelectorAll("#pluginStatusFilters .filter-pill");
+      for (const btn of filterBtns) {
+        const isActive = (btn.dataset.filter || "all") === pluginStatusFilter;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      }
+    }
+
+    function resetPluginFilters() {
+      pluginSearchQuery = "";
+      pluginStatusFilter = "all";
+      const searchInput = document.getElementById("pluginSearchInput");
+      if (searchInput) searchInput.value = "";
+      updateFilterBarUI();
+      renderPluginCards();
+    }
+
+    function bindPluginFilterControls() {
+      if (window.__filterListenersBound) return;
+      window.__filterListenersBound = true;
+
+      const searchInput = document.getElementById("pluginSearchInput");
+      const clearBtn = document.getElementById("pluginSearchClearBtn");
+      const filterPills = document.querySelectorAll("#pluginStatusFilters .filter-pill");
+
+      if (searchInput) {
+        searchInput.addEventListener("input", () => {
+          pluginSearchQuery = searchInput.value || "";
+          renderPluginCards();
+        });
+        searchInput.addEventListener("keydown", (e) => {
+          if (e.isComposing || e.keyCode === 229) return;
+          if (e.key === "Escape" && pluginSearchQuery) {
+            e.preventDefault();
+            e.stopPropagation();
+            pluginSearchQuery = "";
+            searchInput.value = "";
+            renderPluginCards();
+          }
+        });
+      }
+
+      if (clearBtn) {
+        clearBtn.addEventListener("click", () => {
+          pluginSearchQuery = "";
+          if (searchInput) {
+            searchInput.value = "";
+            searchInput.focus();
+          }
+          renderPluginCards();
+        });
+      }
+
+      for (const btn of filterPills) {
+        btn.addEventListener("click", () => {
+          pluginStatusFilter = btn.dataset.filter || "all";
+          renderPluginCards();
+        });
+      }
+    }
+
     function renderPluginCards() {
       const container = document.getElementById("pluginList");
       container.innerHTML = "";
       const t = I18N[currentLang];
+      updateFilterBarUI();
 
-      for (const p of state.plugins) {
+      const allPlugins = state.plugins || [];
+      const filteredPlugins = allPlugins.filter((p) => {
+        if (!matchesPluginSearch(p, pluginSearchQuery, t)) return false;
+        const isEnabled = Boolean(localEditedPlugins[p.dir]);
+        if (pluginStatusFilter === "enabled" && !isEnabled) return false;
+        if (pluginStatusFilter === "disabled" && isEnabled) return false;
+        return true;
+      });
+
+      if (allPlugins.length > 0 && filteredPlugins.length === 0) {
+        const emptyBox = document.createElement("div");
+        emptyBox.className = "plugin-empty-state";
+        emptyBox.setAttribute("role", "status");
+        emptyBox.setAttribute("aria-live", "polite");
+
+        const msg = document.createElement("span");
+        msg.textContent = t.emptyFilterResult;
+        emptyBox.appendChild(msg);
+
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "secondary small";
+        resetBtn.textContent = t.clearFiltersBtn;
+        resetBtn.addEventListener("click", resetPluginFilters);
+        emptyBox.appendChild(resetBtn);
+
+        container.appendChild(emptyBox);
+        return;
+      }
+
+      for (const p of filteredPlugins) {
         const card = document.createElement("div");
         card.className = "plugin-card" + (localEditedPlugins[p.dir] ? "" : " disabled");
 
@@ -828,6 +990,7 @@
                 state.profiles = data.profiles;
                 updateResetBtnVisibility();
                 updateStatusNote();
+                updateFilterBarUI();
 
                 const count = data.updatedCount || batchSelectedProjectIds.size;
                 if (data.runtimeSynced) {
@@ -843,6 +1006,7 @@
                 else card.classList.add("disabled");
                 updateResetBtnVisibility();
                 updateStatusNote();
+                updateFilterBarUI();
               }
             } catch (err) {
               showToast(I18N[currentLang].errorRequest + err.message);
@@ -852,6 +1016,7 @@
               else card.classList.add("disabled");
               updateResetBtnVisibility();
               updateStatusNote();
+              updateFilterBarUI();
             }
             return;
           }
@@ -864,9 +1029,10 @@
             card.classList.add("disabled");
           }
 
-          // 核心：拨动开关后秒级刷新「恢复默认」按钮显隐与状态说明
+          // 核心：拨动开关后秒级刷新「恢复默认」按钮显隐、状态说明与筛选计数
           updateResetBtnVisibility();
           updateStatusNote();
+          updateFilterBarUI();
 
           try {
             const res = await fetch("/api/set-plugin-state", {
@@ -891,6 +1057,7 @@
               state.profiles = data.profiles;
               updateResetBtnVisibility();
               updateStatusNote();
+              updateFilterBarUI();
 
               if (data.runtimeSynced) {
                 showToast(I18N[currentLang].toastRuntimeSynced);
@@ -905,6 +1072,7 @@
               else card.classList.add("disabled");
               updateResetBtnVisibility();
               updateStatusNote();
+              updateFilterBarUI();
             }
           } catch (err) {
             showToast((I18N[currentLang].errorRequest || "请求失败: ") + err.message);
@@ -914,6 +1082,7 @@
             else card.classList.add("disabled");
             updateResetBtnVisibility();
             updateStatusNote();
+            updateFilterBarUI();
           }
         };
 
@@ -1166,6 +1335,7 @@
     }
 
     async function initApp(isManualRefresh = false) {
+      bindPluginFilterControls();
       applyI18n();
       try {
         const urlParams = new URLSearchParams(window.location.search);

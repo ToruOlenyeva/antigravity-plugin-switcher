@@ -55,6 +55,44 @@
     <div class="project-status-note" id="projectStatusNote">-</div>
   </div>
 
+  <!-- 插件实时搜索与状态筛选栏 -->
+  <search class="plugin-filter-bar" id="pluginFilterBar">
+    <div class="search-input-wrap">
+      <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="9" cy="9" r="6"></circle>
+        <line x1="13.5" y1="13.5" x2="17.5" y2="17.5"></line>
+      </svg>
+      <label for="pluginSearchInput" class="visually-hidden" id="pluginSearchLabel">搜索插件</label>
+      <input
+        type="search"
+        id="pluginSearchInput"
+        name="pluginQuery"
+        class="search-input"
+        placeholder="搜索插件名称、目录 ID 或简介..."
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck="false"
+        enterkeyhint="search"
+      >
+      <button type="button" class="search-clear-btn" id="pluginSearchClearBtn" aria-label="清空搜索" title="清空搜索" hidden>×</button>
+    </div>
+    <div class="filter-pills" id="pluginStatusFilters" role="group" aria-label="按启用状态筛选">
+      <button type="button" class="filter-pill active" data-filter="all" aria-pressed="true">
+        <span class="filter-pill-label" id="filterLabelAll">全部</span>
+        <span class="filter-pill-count" id="filterCountAll">0</span>
+      </button>
+      <button type="button" class="filter-pill" data-filter="enabled" aria-pressed="false">
+        <span class="filter-pill-label" id="filterLabelEnabled">已启用</span>
+        <span class="filter-pill-count" id="filterCountEnabled">0</span>
+      </button>
+      <button type="button" class="filter-pill" data-filter="disabled" aria-pressed="false">
+        <span class="filter-pill-label" id="filterLabelDisabled">未启用</span>
+        <span class="filter-pill-count" id="filterCountDisabled">0</span>
+      </button>
+    </div>
+  </search>
+
   <!-- 插件开关列表 -->
   <div class="plugin-list" id="pluginList">
     <div style="text-align: center; color: var(--text-muted); padding: 16px;" id="uiLoadingText">正在加载项目与插件配置...</div>
