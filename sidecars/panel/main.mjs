@@ -33,9 +33,23 @@ import {
   resolveCurrentActiveProjectId,
   getSystemState
 } from "./scanner.mjs";
+import {
+  getUpdaterStatus,
+  setUpdaterConfig,
+  checkForPluginUpdate,
+  performPluginUpdate
+} from "./plugin-updater.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || process.env.PORT || 8088);
+
+try {
+  fs.watchFile(path.join(__dirname, "plugin-updater.mjs"), { interval: 1500, persistent: false }, (curr, prev) => {
+    if (curr.mtimeMs !== prev.mtimeMs) {
+      setTimeout(() => process.exit(0), 200);
+    }
+  });
+} catch {}
 
 let isHostLsReachable = true;
 let lsProbeFailCount = 0;
@@ -333,8 +347,54 @@ async function requestHandler(req, res) {
   if (req.method === "GET" && pathname === "/i18n.js") {
     return serveStaticFile(res, path.join(__dirname, "i18n.js"), "application/javascript; charset=utf-8");
   }
+  if (req.method === "GET" && pathname === "/ui-prefs.js") {
+    return serveStaticFile(res, path.join(__dirname, "ui-prefs.js"), "application/javascript; charset=utf-8");
+  }
   if (req.method === "GET" && pathname === "/app.js") {
     return serveStaticFile(res, path.join(__dirname, "app.js"), "application/javascript; charset=utf-8");
+  }
+
+  if (req.method === "GET" && pathname === "/api/updater-status") {
+    try {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      return res.end(JSON.stringify({ success: true, ...(await getUpdaterStatus()) }));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify({ success: false, error: err.message }));
+    }
+  }
+  if (req.method === "POST" && pathname === "/api/updater-check") {
+    try {
+      const checked = await checkForPluginUpdate({ force: true });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      return res.end(JSON.stringify(checked));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify({ success: false, error: err.message }));
+    }
+  }
+  if (req.method === "POST" && pathname === "/api/updater-config") {
+    try {
+      const body = await readReqJson(req).catch(() => ({}));
+      const st = await setUpdaterConfig(body);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify({ success: true, ...st }));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify({ success: false, error: err.message }));
+    }
+  }
+  if (req.method === "POST" && pathname === "/api/updater-apply") {
+    try {
+      const result = await performPluginUpdate({
+        onUpdatedRestart: () => setTimeout(() => process.exit(0), 250)
+      });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify(result));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify({ success: false, error: err.message }));
+    }
   }
   if (req.method === "GET" && pathname === "/preload.js") {
     if (fs.existsSync(PRELOAD_SDK_PATH)) {
@@ -1060,5 +1120,17 @@ try {
   fs.watchFile(CONFIG_FILE, { interval: 1000, persistent: false }, (c, p) => { if (c.mtimeMs !== p.mtimeMs) triggerConfigWatchDebounced(); });
   fs.watchFile(PROFILES_FILE, { interval: 600, persistent: false }, (c, p) => { if (c.mtimeMs !== p.mtimeMs) triggerProfilesWatchDebounced(); });
 } catch (e) {}
+
+setTimeout(async () => {
+  try {
+    const st = await getUpdaterStatus();
+    if (st.updateMode === "off") return;
+    if (Date.now() - Number(st.lastCheckedAt || 0) < 6 * 3600 * 1000) return;
+    const checked = await checkForPluginUpdate({ force: false });
+    if (checked.updateMode === "auto" && checked.hasUpdate && (checked.installMode === "zip" || checked.worktreeClean)) {
+      await performPluginUpdate({ onUpdatedRestart: () => setTimeout(() => process.exit(0), 250) });
+    }
+  } catch {}
+}, 8000).unref();
 
 

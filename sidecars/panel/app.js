@@ -1,7 +1,6 @@
-    let savedLang = null;
-    try { savedLang = localStorage.getItem("plugin_switcher_lang"); } catch (e) {}
-    const defaultBrowserLang = (typeof navigator !== "undefined" && typeof navigator.language === "string" && /^zh\b/i.test(navigator.language)) ? "zh" : "en";
-    let currentLang = (savedLang === "en" || savedLang === "zh") ? savedLang : defaultBrowserLang;
+    let currentLang = typeof resolveEffectiveLang === "function"
+      ? resolveEffectiveLang()
+      : ((typeof navigator !== "undefined" && typeof navigator.language === "string" && /^zh\b/i.test(navigator.language)) ? "zh" : "en");
     let state = {
       plugins: [],
       profiles: {},
@@ -123,7 +122,16 @@
       document.getElementById("uiAppTitle").textContent = t.appTitle;
       document.getElementById("uiBadge").textContent = t.badge;
       document.getElementById("refreshBtn").textContent = t.refresh;
-      document.getElementById("langToggleBtn").textContent = t.langBtn;
+      const langBtn = document.getElementById("langToggleBtn");
+      if (langBtn) langBtn.textContent = t.langBtn;
+      const tabMain = document.getElementById("tabMainBtn");
+      if (tabMain) tabMain.textContent = t.tabMain || "插件管理";
+      const tabPrefs = document.getElementById("tabPrefsBtn");
+      if (tabPrefs) tabPrefs.textContent = t.tabPreferences || "偏好设置";
+      if (typeof syncHeaderUpdatePill === "function") syncHeaderUpdatePill();
+      if (typeof renderPreferencesView === "function" && typeof activeMainTab !== "undefined" && activeMainTab === "preferences") {
+        renderPreferencesView();
+      }
 
       const batchBtn = document.getElementById("batchModeBtn");
       if (batchBtn) {
@@ -280,17 +288,11 @@
         }
       }
 
-      document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
       try {
         localStorage.setItem("antigravity_theme_mode", isDark ? "dark" : "light");
       } catch (e) {}
-
-      if (themeSettings) {
-        const seeds = isDark ? themeSettings.customThemeSeedsDark : themeSettings.customThemeSeedsLight;
-        if (seeds) {
-          if (seeds.primary) document.documentElement.style.setProperty("--primary", seeds.primary);
-          if (seeds.background) document.documentElement.style.setProperty("--bg-base", seeds.background);
-        }
+      if (typeof getThemePref !== "function" || getThemePref() === "auto") {
+        document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
       }
     }
 
@@ -309,12 +311,27 @@
             isDark = true;
           }
         }
-        document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
         try {
           localStorage.setItem("antigravity_theme_mode", isDark ? "dark" : "light");
         } catch (e) {}
+        if (typeof getThemePref !== "function" || getThemePref() === "auto") {
+          document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+        }
+        if (typeof handleHostThemeFontVars === "function") {
+          handleHostThemeFontVars(vars);
+        }
       }
     });
+
+    if (typeof window !== "undefined" && window.matchMedia) {
+      try {
+        window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", (e) => {
+          if (typeof getThemePref !== "function" || getThemePref() === "auto") {
+            document.documentElement.setAttribute("data-theme", e.matches ? "light" : "dark");
+          }
+        });
+      } catch (e) {}
+    }
 
     function toggleCustomDropdown(e) {
       if (e) e.stopPropagation();
@@ -1221,6 +1238,9 @@
       state.profiles = latestState.profiles || state.profiles;
       state.plugins = latestState.plugins || state.plugins;
       state.activeProjectId = latestState.activeProjectId || state.activeProjectId;
+      if (latestState.hostAppearance && typeof syncHostAppearanceFromSnapshot === "function") {
+        syncHostAppearanceFromSnapshot(latestState.hostAppearance);
+      }
 
       const nextHostActiveId = latestState.activeProjectId;
       // 核心门禁：当宿主真实发生跨项目切换（hostActiveId 物理跃变）时，立即同步聚焦与热加载
@@ -1388,6 +1408,13 @@
           window.__bootId = state.bootId;
         }
         renderTheme(state.themeSettings);
+        if (state.hostAppearance && typeof syncHostAppearanceFromSnapshot === "function") {
+          syncHostAppearanceFromSnapshot(state.hostAppearance);
+        }
+        if (typeof loadUpdaterStatus === "function" && !window.__updaterStatusRequested) {
+          window.__updaterStatusRequested = true;
+          loadUpdaterStatus();
+        }
         populateProjectDropdown();
 
         // 记录宿主当前所处的真实项目
