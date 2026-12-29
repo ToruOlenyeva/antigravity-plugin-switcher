@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import {
   PLUGINS_DIR,
+  CONFIG_FILE,
   isValidPluginDirectory,
   readJsonSafe,
   resolvePluginLogoFile
@@ -388,11 +389,20 @@ function pushHookEntries(out, groupName, eventName, list) {
 function scanHooks(pluginRoot) {
   const candidates = ["hooks.json", path.join("hooks", "hooks.json")];
   const hooks = [];
+  let hooksRawJson = "";
+  let hooksFilePath = "";
   for (const rel of candidates) {
     const full = path.join(pluginRoot, rel);
     if (!fs.existsSync(full)) continue;
     const raw = readJsonSafe(full, null);
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+
+    hooksFilePath = rel.replace(/\\/g, "/");
+    try {
+      hooksRawJson = JSON.stringify(raw, null, 2);
+    } catch {
+      hooksRawJson = "";
+    }
 
     for (const [topKey, topVal] of Object.entries(raw)) {
       if (!topVal || typeof topVal !== "object") continue;
@@ -410,7 +420,140 @@ function scanHooks(pluginRoot) {
     }
     break;
   }
-  return hooks;
+  return { hooks, hooksRawJson, hooksFilePath };
+}
+
+const BLOCKED_CONFIG_FILES = new Set([
+  "config.json",
+  "project-plugin-profiles.json",
+  "plan-guard-rules.json",
+  "mcp_config.json"
+]);
+
+function resolveSafePluginConfigPath(configFileName) {
+  const name = String(configFileName || "").trim();
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}\.json$/i.test(name)) return null;
+  if (BLOCKED_CONFIG_FILES.has(name.toLowerCase())) return null;
+  return path.join(path.dirname(CONFIG_FILE), name);
+}
+
+function loadPluginSettings(pluginRoot) {
+  const schemaPath = path.join(pluginRoot, "settings.schema.json");
+  if (!fs.existsSync(schemaPath)) return null;
+  const schema = readJsonSafe(schemaPath, null);
+  if (!schema || typeof schema !== "object" || !Array.isArray(schema.fields)) return null;
+
+  const targetPath = resolveSafePluginConfigPath(schema.configFile);
+  if (!targetPath) return null;
+  const saved = fs.existsSync(targetPath) ? (readJsonSafe(targetPath, {}) || {}) : {};
+
+  const fields = [];
+  for (const f of schema.fields) {
+    if (!f || typeof f !== "object" || !f.key) continue;
+    const type = f.type === "toggle" ? "toggle" : "segmented";
+    if (type === "toggle") {
+      const curVal = saved[f.key] !== undefined ? Boolean(saved[f.key]) : Boolean(f.default);
+      fields.push({
+        key: String(f.key),
+        type: "toggle",
+        label: String(f.label || f.key),
+        labelEn: String(f.labelEn || f.label || f.key),
+        description: String(f.description || ""),
+        descriptionEn: String(f.descriptionEn || f.description || ""),
+        value: curVal
+      });
+    } else {
+      const opts = Array.isArray(f.options)
+        ? f.options
+            .filter((o) => o && o.value !== undefined)
+            .map((o) => ({
+              value: String(o.value),
+              label: String(o.label || o.value),
+              labelEn: String(o.labelEn || o.label || o.value),
+              hint: String(o.hint || ""),
+              hintEn: String(o.hintEn || o.hint || "")
+            }))
+        : [];
+      if (opts.length === 0) continue;
+      const validValues = new Set(opts.map((o) => o.value));
+      const fallbackVal = validValues.has(String(f.default)) ? String(f.default) : opts[0].value;
+      const curVal = saved[f.key] !== undefined && validValues.has(String(saved[f.key]))
+        ? String(saved[f.key])
+        : fallbackVal;
+      fields.push({
+        key: String(f.key),
+        type: "segmented",
+        label: String(f.label || f.key),
+        labelEn: String(f.labelEn || f.label || f.key),
+        description: String(f.description || ""),
+        descriptionEn: String(f.descriptionEn || f.description || ""),
+        value: curVal,
+        options: opts
+      });
+    }
+  }
+  if (fields.length === 0) return null;
+
+  return {
+    placement: schema.placement === "hooks" ? "hooks" : "overview",
+    configFile: String(schema.configFile),
+    title: String(schema.title || ""),
+    titleEn: String(schema.titleEn || schema.title || ""),
+    fields
+  };
+}
+
+export function savePluginSetting(pluginDir, key, value) {
+  const pluginRoot = resolveSafePluginDir(pluginDir);
+  if (!pluginRoot) {
+    const err = new Error("Invalid plugin directory");
+    err.statusCode = 400;
+    throw err;
+  }
+  const currentSettings = loadPluginSettings(pluginRoot);
+  if (!currentSettings) {
+    const err = new Error("Plugin has no settings schema");
+    err.statusCode = 404;
+    throw err;
+  }
+  const field = currentSettings.fields.find((f) => f.key === key);
+  if (!field) {
+    const err = new Error("Unknown setting key");
+    err.statusCode = 400;
+    throw err;
+  }
+  let normalizedVal;
+  if (field.type === "toggle") {
+    normalizedVal = Boolean(value);
+  } else {
+    const strVal = String(value ?? "");
+    if (!field.options.some((o) => o.value === strVal)) {
+      const err = new Error("Invalid option value");
+      err.statusCode = 400;
+      throw err;
+    }
+    normalizedVal = strVal;
+  }
+
+  const targetPath = resolveSafePluginConfigPath(currentSettings.configFile);
+  if (!targetPath) {
+    const err = new Error("Unsafe config filename");
+    err.statusCode = 400;
+    throw err;
+  }
+  const existing = fs.existsSync(targetPath) ? (readJsonSafe(targetPath, {}) || {}) : {};
+  const nextObj = { ...(existing && typeof existing === "object" ? existing : {}), [key]: normalizedVal };
+  const dir = path.dirname(targetPath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(nextObj, null, 2) + "\n", "utf-8");
+    fs.renameSync(tmpPath, targetPath);
+  } catch {
+    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
+    fs.writeFileSync(targetPath, JSON.stringify(nextObj, null, 2) + "\n", "utf-8");
+  }
+  return loadPluginSettings(pluginRoot);
 }
 
 function scanMcpServers(pluginRoot) {
@@ -645,7 +788,8 @@ export function inspectPluginDetails(pluginDir) {
   const { manifest, manifestPath } = loadManifest(pluginRoot);
   const logoFile = resolvePluginLogoFile(pluginDir, manifest);
   const readmes = scanReadmes(pluginRoot);
-  const hooks = scanHooks(pluginRoot);
+  const { hooks, hooksRawJson, hooksFilePath } = scanHooks(pluginRoot);
+  const settings = loadPluginSettings(pluginRoot);
   const mcpServers = scanMcpServers(pluginRoot);
   const skills = scanSkills(pluginRoot);
   const rules = scanRules(pluginRoot);
@@ -680,6 +824,9 @@ export function inspectPluginDetails(pluginDir) {
     logoUrl: logoFile ? `/api/plugin-logo?dir=${encodeURIComponent(pluginDir)}` : "",
     readmes,
     hooks,
+    hooksRawJson,
+    hooksFilePath,
+    settings,
     mcpServers,
     skills,
     rules,

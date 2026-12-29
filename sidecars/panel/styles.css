@@ -1914,3 +1914,402 @@ input:disabled + .slider {
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
 }
+
+/* 通用模态框（Hook 定义详情 + 插件 MCP 编辑/添加） */
+.plugin-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgb(15 23 42 / 0.46);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  backdrop-filter: blur(2px);
+}
+
+.plugin-modal-overlay[hidden] {
+  display: none !important;
+}
+
+.plugin-modal {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100vh - 28px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border-radius: 14px;
+  box-shadow: var(--shadow-popover);
+  border: 1px solid var(--border-hairline);
+  overflow: hidden;
+  animation: agyPopIn 140ms var(--ease-modern);
+}
+
+.plugin-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px 10px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.plugin-modal-title-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.plugin-modal-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.plugin-modal-subtitle {
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-all;
+}
+
+.plugin-modal-close {
+  width: 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.plugin-modal-close:hover {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.plugin-modal-body {
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+/* Hook 卡片与定义弹窗 */
+.hook-clickable-card {
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-modern);
+}
+
+.hook-clickable-card:hover {
+  background: var(--bg-hover);
+}
+
+.hook-def-btn {
+  margin-left: auto;
+  font-size: var(--fs-2xs) !important;
+  padding: 2px 8px !important;
+  min-height: calc(22px * var(--ui-font-scale, 1)) !important;
+}
+
+.hook-modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hook-modal-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hook-modal-meta-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.hook-modal-meta-desc {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.hook-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hook-modal-def-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hook-json-block {
+  max-height: 300px;
+  overflow: auto;
+  margin: 0;
+}
+
+/* 声明式插件设置卡片 */
+.detail-settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.detail-setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.detail-setting-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.detail-setting-desc,
+.detail-setting-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  line-height: 1.42;
+}
+
+/* 插件内置 MCP 管理卡片、工具胶囊与表单 */
+.mcp-tab-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.mcp-server-card.is-disabled {
+  opacity: 0.72;
+}
+
+.mcp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mcp-card-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.mcp-card-actions {
+  flex-shrink: 0;
+}
+
+.mcp-switch {
+  transform: scale(0.9);
+  transform-origin: right center;
+}
+
+.mcp-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.mcp-status-dot.is-ready { background: var(--success); }
+.mcp-status-dot.is-pending { background: var(--warning); }
+.mcp-status-dot.is-error { background: var(--danger); }
+.mcp-status-dot.is-disabled,
+.mcp-status-dot.is-offline { background: var(--text-muted); opacity: 0.55; }
+
+.mcp-btn-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.mcp-mini-btn {
+  min-height: calc(23px * var(--ui-font-scale, 1)) !important;
+  height: auto !important;
+  padding: 2px 8px !important;
+  font-size: var(--fs-2xs) !important;
+}
+
+.mcp-status-text {
+  margin-left: auto;
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+
+.mcp-error-box {
+  font-size: var(--fs-xs);
+  color: var(--danger);
+  background: var(--danger-soft);
+  padding: 6px 8px;
+  border-radius: 7px;
+  word-break: break-word;
+}
+
+.mcp-tools-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.mcp-tools-summary {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.mcp-tool-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.mcp-tool-pill {
+  min-height: calc(24px * var(--ui-font-scale, 1));
+  height: auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-modern), opacity 120ms var(--ease-modern), border-color 120ms var(--ease-modern);
+}
+
+.mcp-tool-pill:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.mcp-tool-pill.is-disabled {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.mcp-tools-offline {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  padding: 4px 0;
+}
+
+.mcp-conn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.mcp-editor-form,
+.mcp-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mcp-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mcp-form-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.mcp-form-input {
+  width: 100%;
+  min-height: calc(30px * var(--ui-font-scale, 1));
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--fs-xs);
+  outline: none;
+  user-select: text;
+}
+
+.mcp-form-input:focus {
+  border-color: var(--primary);
+  background: var(--bg-surface);
+}
+
+.mcp-form-textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.mcp-kv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mcp-kv-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mcp-kv-edit-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 0.85fr) minmax(110px, 1.35fr) 26px;
+  gap: 5px;
+  align-items: center;
+}
+
+.mcp-kv-rm {
+  padding: 0 !important;
+  width: 26px;
+  min-height: 26px !important;
+}
+
+.mcp-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+[data-ui-style="classic"] .plugin-modal {
+  border-radius: 8px;
+  border: 1px solid var(--border-hover);
+}
+
+[data-ui-style="classic"] .mcp-tool-pill {
+  border-radius: 6px;
+}

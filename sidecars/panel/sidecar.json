@@ -4,14 +4,14 @@
     "main.mjs"
   ],
   "restart_policy": "always",
-  "display_name": "项目插件独立开关",
+  "display_name": "项目插件管理器",
   "has_web_ui": true,
   "ui_config": {
     "views": [
       {
         "path": "/",
         "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
-        "title": "项目插件开关"
+        "title": "项目插件管理器"
       }
     ]
   }

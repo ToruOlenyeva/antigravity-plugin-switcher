@@ -42,8 +42,17 @@ import {
 import {
   inspectPluginDetails,
   resolvePluginAssetFile,
-  openPluginFolderInOs
+  openPluginFolderInOs,
+  savePluginSetting
 } from "./plugin-inspector.mjs";
+import {
+  enrichPluginMcpServers,
+  togglePluginMcpTool,
+  togglePluginMcpServer,
+  refreshPluginMcpServer,
+  savePluginMcpServer,
+  deletePluginMcpServer
+} from "./mcp-manager.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || process.env.PORT || 8088);
@@ -55,6 +64,11 @@ try {
     }
   });
   fs.watchFile(path.join(__dirname, "plugin-inspector.mjs"), { interval: 1500, persistent: false }, (curr, prev) => {
+    if (curr.mtimeMs !== prev.mtimeMs) {
+      setTimeout(() => process.exit(0), 200);
+    }
+  });
+  fs.watchFile(path.join(__dirname, "mcp-manager.mjs"), { interval: 1500, persistent: false }, (curr, prev) => {
     if (curr.mtimeMs !== prev.mtimeMs) {
       setTimeout(() => process.exit(0), 200);
     }
@@ -278,12 +292,12 @@ async function requestHandler(req, res) {
       const isEn = lang === "en";
       const pluginJsonPath = path.join(PLUGINS_DIR, "plugin-switcher", "plugin.json");
       const localSidecarPath = path.join(__dirname, "sidecar.json");
-      const targetDisplayName = isEn ? "Project Plugin Switcher" : "项目插件独立开关管理器";
+      const targetDisplayName = isEn ? "Project Plugin Manager" : "项目插件管理器";
       const targetDesc = isEn
-        ? "Configure and switch Antigravity plugins independently per project with an interactive Auxiliary Pane web console."
-        : "按项目独立配置与切换 Antigravity 插件启用状态，提供辅助侧边栏可视化 Web 交互面板。";
-      const targetSidecarDisplayName = isEn ? "Project Plugin Switcher" : "项目插件独立开关";
-      const targetViewTitle = isEn ? "Plugin Switcher" : "项目插件开关";
+        ? "Manage Antigravity plugins, hooks, settings, and bundled MCP servers independently per project."
+        : "按项目独立管理 Antigravity 插件启停、Hook 定义与设置、及插件内置 MCP 工具级开关。";
+      const targetSidecarDisplayName = isEn ? "Project Plugin Manager" : "项目插件管理器";
+      const targetViewTitle = isEn ? "Plugin Manager" : "项目插件管理器";
 
       const pluginJson = readJsonSafe(pluginJsonPath, null);
       if (pluginJson) {
@@ -359,6 +373,9 @@ async function requestHandler(req, res) {
   }
   if (req.method === "GET" && pathname === "/ui-prefs.js") {
     return serveStaticFile(res, path.join(__dirname, "ui-prefs.js"), "application/javascript; charset=utf-8");
+  }
+  if (req.method === "GET" && pathname === "/ui-mcp.js") {
+    return serveStaticFile(res, path.join(__dirname, "ui-mcp.js"), "application/javascript; charset=utf-8");
   }
   if (req.method === "GET" && pathname === "/ui-inspector.js") {
     return serveStaticFile(res, path.join(__dirname, "ui-inspector.js"), "application/javascript; charset=utf-8");
@@ -562,7 +579,7 @@ async function requestHandler(req, res) {
     return;
   }
 
-  // 插件详情元数据接口（README / Hooks / MCP / Skills / Rules / Sidecars / Agents / Commands）
+  // 插件详情元数据接口（README / Hooks / Settings / MCP 实时工具 / Skills / Rules / Sidecars / Agents / Commands）
   if (req.method === "GET" && pathname === "/api/plugin-details") {
     const dir = url.searchParams.get("dir") || "";
     const details = inspectPluginDetails(dir);
@@ -571,8 +588,99 @@ async function requestHandler(req, res) {
       res.end(JSON.stringify({ success: false, error: "Plugin not found" }));
       return;
     }
+    const localPort = Number(req.socket?.localPort || PORT);
+    try {
+      details.mcpServers = await enrichPluginMcpServers(dir, details.mcpServers, localPort);
+    } catch {}
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     res.end(JSON.stringify({ success: true, details }));
+    return;
+  }
+
+  // 插件声明式设置保存接口（仅允许 settings.schema.json 声明的安全独立 JSON）
+  if (req.method === "POST" && pathname === "/api/plugin-settings") {
+    try {
+      const { dir, key, value } = await readReqJson(req);
+      const settings = savePluginSetting(dir, key, value);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: true, settings }));
+    } catch (err) {
+      const status = err && err.statusCode ? err.statusCode : 500;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: false, error: err.message }));
+    }
+    return;
+  }
+
+  // 插件内置 MCP 管理接口（严禁读写全局 mcp_config.json）
+  if (req.method === "POST" && pathname === "/api/mcp-toggle-tool") {
+    try {
+      const localPort = Number(req.socket?.localPort || PORT);
+      const body = await readReqJson(req);
+      const result = await togglePluginMcpTool({ ...body, localPort });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(result));
+    } catch (err) {
+      const status = err && err.statusCode ? err.statusCode : 500;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: false, error: err.message }));
+    }
+    return;
+  }
+  if (req.method === "POST" && pathname === "/api/mcp-toggle-server") {
+    try {
+      const localPort = Number(req.socket?.localPort || PORT);
+      const body = await readReqJson(req);
+      const result = await togglePluginMcpServer({ ...body, localPort });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(result));
+    } catch (err) {
+      const status = err && err.statusCode ? err.statusCode : 500;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: false, error: err.message }));
+    }
+    return;
+  }
+  if (req.method === "POST" && pathname === "/api/mcp-refresh") {
+    try {
+      const localPort = Number(req.socket?.localPort || PORT);
+      const body = await readReqJson(req);
+      const result = await refreshPluginMcpServer({ ...body, localPort });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(result));
+    } catch (err) {
+      const status = err && err.statusCode ? err.statusCode : 500;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: false, error: err.message }));
+    }
+    return;
+  }
+  if (req.method === "POST" && pathname === "/api/mcp-save-server") {
+    try {
+      const localPort = Number(req.socket?.localPort || PORT);
+      const body = await readReqJson(req);
+      const result = await savePluginMcpServer({ ...body, localPort });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(result));
+    } catch (err) {
+      const status = err && err.statusCode ? err.statusCode : 500;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: false, error: err.message }));
+    }
+    return;
+  }
+  if (req.method === "POST" && pathname === "/api/mcp-delete-server") {
+    try {
+      const localPort = Number(req.socket?.localPort || PORT);
+      const body = await readReqJson(req);
+      const result = await deletePluginMcpServer({ ...body, localPort });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(result));
+    } catch (err) {
+      const status = err && err.statusCode ? err.statusCode : 500;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: false, error: err.message }));
+    }
     return;
   }
 

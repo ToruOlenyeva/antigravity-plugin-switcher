@@ -249,6 +249,11 @@ function bindGlobalInspectorListeners() {
   });
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape") return;
+    if (typeof isPluginModalOpen === "function" && isPluginModalOpen()) {
+      ev.preventDefault();
+      if (typeof closePluginModal === "function") closePluginModal();
+      return;
+    }
     const menu = document.getElementById("pluginContextMenu");
     if (menu && !menu.hidden) {
       ev.preventDefault();
@@ -649,13 +654,102 @@ function buildCapabilityTabs(details, t) {
   const counts = details?.counts || {};
   const tabs = [{ id: "overview", label: t.detailTabOverview, count: null }];
   if ((counts.hooks || 0) > 0) tabs.push({ id: "hooks", label: t.detailTabHooks, count: counts.hooks });
-  if ((counts.mcp || 0) > 0) tabs.push({ id: "mcp", label: t.detailTabMcp, count: counts.mcp });
+  tabs.push({ id: "mcp", label: t.detailTabMcp, count: (counts.mcp || 0) > 0 ? counts.mcp : null });
   if ((counts.skills || 0) > 0) tabs.push({ id: "skills", label: t.detailTabSkills, count: counts.skills });
   if ((counts.rules || 0) > 0) tabs.push({ id: "rules", label: t.detailTabRules, count: counts.rules });
   if ((counts.sidecars || 0) > 0) tabs.push({ id: "sidecars", label: t.detailTabSidecars, count: counts.sidecars });
   if ((counts.agents || 0) > 0) tabs.push({ id: "agents", label: t.detailTabAgents, count: counts.agents });
   if ((counts.commands || 0) > 0) tabs.push({ id: "commands", label: t.detailTabCommands, count: counts.commands });
   return tabs;
+}
+
+function createPluginSettingsCard(details, t) {
+  const settings = details && details.settings;
+  if (!settings || !Array.isArray(settings.fields) || settings.fields.length === 0) return null;
+  const isEn = typeof currentLang !== "undefined" && currentLang === "en";
+
+  const card = document.createElement("div");
+  card.className = "detail-card detail-settings-card";
+
+  const headerTitle = isEn ? (settings.titleEn || settings.title) : (settings.title || t.pluginSettingsTitle);
+  if (headerTitle) {
+    const heading = document.createElement("div");
+    heading.className = "detail-card-title";
+    heading.textContent = headerTitle;
+    card.appendChild(heading);
+  }
+
+  for (const field of settings.fields) {
+    const grp = document.createElement("div");
+    grp.className = "detail-setting-group";
+
+    const lbl = document.createElement("div");
+    lbl.className = "detail-setting-label";
+    lbl.textContent = isEn ? (field.labelEn || field.label) : field.label;
+    grp.appendChild(lbl);
+
+    const descText = isEn ? (field.descriptionEn || field.description) : field.description;
+    if (descText) {
+      const desc = document.createElement("div");
+      desc.className = "detail-setting-desc";
+      desc.textContent = descText;
+      grp.appendChild(desc);
+    }
+
+    if (field.type === "segmented" && Array.isArray(field.options)) {
+      const seg = document.createElement("div");
+      seg.className = "prefs-seg-group";
+      const hintEl = document.createElement("div");
+      hintEl.className = "detail-setting-hint";
+
+      const updateHint = (val) => {
+        const matched = field.options.find((o) => o.value === val);
+        const h = matched ? (isEn ? (matched.hintEn || matched.hint) : matched.hint) : "";
+        hintEl.textContent = h;
+        hintEl.style.display = h ? "" : "none";
+      };
+
+      for (const opt of field.options) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "prefs-seg-btn" + (field.value === opt.value ? " active" : "");
+        btn.textContent = isEn ? (opt.labelEn || opt.label) : opt.label;
+        btn.addEventListener("click", async () => {
+          if (field.value === opt.value) return;
+          const prevVal = field.value;
+          field.value = opt.value;
+          for (const b of seg.querySelectorAll("button")) b.classList.remove("active");
+          btn.classList.add("active");
+          updateHint(opt.value);
+          try {
+            const res = await fetch("/api/plugin-settings", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ dir: details.dir, key: field.key, value: opt.value })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+            if (data.settings && activeDetailData && activeDetailData.dir === details.dir) {
+              activeDetailData.settings = data.settings;
+            }
+            if (typeof showToast === "function") showToast(t.toastSettingSaved);
+          } catch (err) {
+            field.value = prevVal;
+            renderPluginDetail();
+            if (typeof showToast === "function") showToast(err?.message || "Save failed");
+          }
+        });
+        seg.appendChild(btn);
+      }
+
+      grp.appendChild(seg);
+      updateHint(field.value);
+      grp.appendChild(hintEl);
+    }
+
+    card.appendChild(grp);
+  }
+  return card;
 }
 
 function createExpandableDocPreview(content, pluginDir, details, t) {
@@ -696,6 +790,10 @@ function createKvRow(label, value, isCode = false, isMasked = false) {
 }
 
 function renderTabOverview(panel, details, t) {
+  if (details.settings && details.settings.placement !== "hooks") {
+    const sCard = createPluginSettingsCard(details, t);
+    if (sCard) panel.appendChild(sCard);
+  }
   const readmes = Array.isArray(details.readmes) ? details.readmes : [];
   if (readmes.length > 1) {
     const langSwitch = document.createElement("div");
@@ -751,6 +849,11 @@ function renderTabOverview(panel, details, t) {
 }
 
 function renderTabHooks(panel, details, t) {
+  if (details.settings && details.settings.placement === "hooks") {
+    const sCard = createPluginSettingsCard(details, t);
+    if (sCard) panel.appendChild(sCard);
+  }
+
   const hooks = Array.isArray(details.hooks) ? details.hooks : [];
   if (!hooks.length) {
     panel.appendChild(createDetailEmptyEl(t.detailNoItems));
@@ -758,7 +861,12 @@ function renderTabHooks(panel, details, t) {
   }
   for (const h of hooks) {
     const card = document.createElement("div");
-    card.className = "detail-card detail-item-card";
+    card.className = "detail-card detail-item-card hook-clickable-card";
+    card.addEventListener("click", () => {
+      if (typeof openHookDefinitionModal === "function") {
+        openHookDefinitionModal(details, h.group);
+      }
+    });
 
     const head = document.createElement("div");
     head.className = "detail-item-head";
@@ -786,6 +894,18 @@ function renderTabHooks(panel, details, t) {
       tTag.textContent = `${t.detailHookTimeout}: ${h.timeout}s`;
       head.appendChild(tTag);
     }
+
+    const defBtn = document.createElement("button");
+    defBtn.type = "button";
+    defBtn.className = "secondary small hook-def-btn";
+    defBtn.textContent = t.hookViewDefinition;
+    defBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (typeof openHookDefinitionModal === "function") {
+        openHookDefinitionModal(details, h.group);
+      }
+    });
+    head.appendChild(defBtn);
     card.appendChild(head);
 
     if (h.command) {
@@ -801,78 +921,37 @@ function renderTabHooks(panel, details, t) {
 }
 
 function renderTabMcp(panel, details, t) {
+  const topBar = document.createElement("div");
+  topBar.className = "mcp-tab-topbar";
+
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "primary small";
+  addBtn.textContent = t.mcpAddBtn;
+  addBtn.addEventListener("click", () => {
+    if (typeof openPluginMcpEditorModal === "function") {
+      openPluginMcpEditorModal({
+        mode: "add",
+        dir: details.dir,
+        onSaved: () => fetchPluginDetails(details.dir)
+      });
+    }
+  });
+  topBar.appendChild(addBtn);
+  panel.appendChild(topBar);
+
   const servers = Array.isArray(details.mcpServers) ? details.mcpServers : [];
   if (!servers.length) {
-    panel.appendChild(createDetailEmptyEl(t.detailNoItems));
+    panel.appendChild(createDetailEmptyEl(t.mcpEmptyPlugin));
     return;
   }
   for (const srv of servers) {
-    const card = document.createElement("div");
-    card.className = "detail-card detail-item-card";
-
-    const head = document.createElement("div");
-    head.className = "detail-item-head";
-
-    const title = document.createElement("span");
-    title.className = "detail-card-title";
-    title.textContent = srv.id;
-    head.appendChild(title);
-
-    const transport = document.createElement("span");
-    transport.className = "detail-tag is-primary";
-    transport.textContent = srv.transport === "http" ? t.detailMcpTransportHttp : t.detailMcpTransportStdio;
-    head.appendChild(transport);
-
-    if (srv.disabled) {
-      const dis = document.createElement("span");
-      dis.className = "detail-tag is-warning";
-      dis.textContent = t.detailStatusDisabled;
-      head.appendChild(dis);
+    if (typeof createPluginMcpCard === "function") {
+      panel.appendChild(createPluginMcpCard(srv, {
+        dir: details.dir,
+        onChanged: () => fetchPluginDetails(details.dir)
+      }));
     }
-    card.appendChild(head);
-
-    if (srv.description) {
-      const desc = document.createElement("div");
-      desc.className = "detail-item-desc";
-      desc.textContent = srv.description;
-      card.appendChild(desc);
-    }
-
-    if (srv.serverUrl) {
-      card.appendChild(createKvRow(t.detailMcpUrl, srv.serverUrl, true));
-    }
-    if (srv.command) {
-      const fullCmd = [srv.command, ...(srv.args || [])].join(" ");
-      card.appendChild(createKvRow(t.detailMcpCommand, fullCmd, true));
-    }
-
-    if (Array.isArray(srv.headers) && srv.headers.length > 0) {
-      const sub = document.createElement("div");
-      sub.className = "detail-subsection";
-      const lbl = document.createElement("div");
-      lbl.className = "detail-sub-label";
-      lbl.textContent = t.detailMcpHeaders;
-      sub.appendChild(lbl);
-      for (const kv of srv.headers) {
-        sub.appendChild(createKvRow(kv.key, kv.value, true, kv.masked));
-      }
-      card.appendChild(sub);
-    }
-
-    if (Array.isArray(srv.env) && srv.env.length > 0) {
-      const sub = document.createElement("div");
-      sub.className = "detail-subsection";
-      const lbl = document.createElement("div");
-      lbl.className = "detail-sub-label";
-      lbl.textContent = t.detailMcpEnv;
-      sub.appendChild(lbl);
-      for (const kv of srv.env) {
-        sub.appendChild(createKvRow(kv.key, kv.value, true, kv.masked));
-      }
-      card.appendChild(sub);
-    }
-
-    panel.appendChild(card);
   }
 }
 

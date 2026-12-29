@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>项目插件独立开关</title>
+  <title>项目插件管理器</title>
   <script>
     (function() {
       var uiStyle = "modern";
@@ -51,7 +51,7 @@
 
   <div class="header">
     <div class="header-left">
-      <h1 id="uiAppTitle">项目插件独立开关</h1>
+      <h1 id="uiAppTitle">项目插件管理器</h1>
       <span class="badge" id="uiBadge">Sidecar</span>
     </div>
     <div class="header-actions">
@@ -139,9 +139,11 @@
 
   <div class="toast" id="toast"></div>
   <div id="pluginContextMenu" class="plugin-context-menu" role="menu" hidden></div>
+  <div id="pluginModalOverlay" class="plugin-modal-overlay" hidden></div>
 
   <script src="/i18n.js"></script>
   <script src="/ui-prefs.js"></script>
+  <script src="/ui-mcp.js"></script>
   <script src="/ui-inspector.js"></script>
   <script src="/app.js"></script>
 </body>
