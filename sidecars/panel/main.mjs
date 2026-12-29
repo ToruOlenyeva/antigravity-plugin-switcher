@@ -39,12 +39,22 @@ import {
   checkForPluginUpdate,
   performPluginUpdate
 } from "./plugin-updater.mjs";
+import {
+  inspectPluginDetails,
+  resolvePluginAssetFile,
+  openPluginFolderInOs
+} from "./plugin-inspector.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || process.env.PORT || 8088);
 
 try {
   fs.watchFile(path.join(__dirname, "plugin-updater.mjs"), { interval: 1500, persistent: false }, (curr, prev) => {
+    if (curr.mtimeMs !== prev.mtimeMs) {
+      setTimeout(() => process.exit(0), 200);
+    }
+  });
+  fs.watchFile(path.join(__dirname, "plugin-inspector.mjs"), { interval: 1500, persistent: false }, (curr, prev) => {
     if (curr.mtimeMs !== prev.mtimeMs) {
       setTimeout(() => process.exit(0), 200);
     }
@@ -350,6 +360,9 @@ async function requestHandler(req, res) {
   if (req.method === "GET" && pathname === "/ui-prefs.js") {
     return serveStaticFile(res, path.join(__dirname, "ui-prefs.js"), "application/javascript; charset=utf-8");
   }
+  if (req.method === "GET" && pathname === "/ui-inspector.js") {
+    return serveStaticFile(res, path.join(__dirname, "ui-inspector.js"), "application/javascript; charset=utf-8");
+  }
   if (req.method === "GET" && pathname === "/app.js") {
     return serveStaticFile(res, path.join(__dirname, "app.js"), "application/javascript; charset=utf-8");
   }
@@ -546,6 +559,54 @@ async function requestHandler(req, res) {
     }
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Plugin logo not found" }));
+    return;
+  }
+
+  // 插件详情元数据接口（README / Hooks / MCP / Skills / Rules / Sidecars / Agents / Commands）
+  if (req.method === "GET" && pathname === "/api/plugin-details") {
+    const dir = url.searchParams.get("dir") || "";
+    const details = inspectPluginDetails(dir);
+    if (!details) {
+      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ success: false, error: "Plugin not found" }));
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ success: true, details }));
+    return;
+  }
+
+  // 插件 README 本地图片安全读取接口
+  if (req.method === "GET" && pathname === "/api/plugin-asset") {
+    const dir = url.searchParams.get("dir") || "";
+    const rel = url.searchParams.get("rel") || "";
+    const asset = resolvePluginAssetFile(dir, rel);
+    if (!asset) {
+      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: false, error: "Asset not found" }));
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": asset.contentType,
+      "Cache-Control": "public, max-age=300",
+      "X-Content-Type-Options": "nosniff"
+    });
+    res.end(fs.readFileSync(asset.filePath));
+    return;
+  }
+
+  // 调用操作系统文件管理器打开插件目录
+  if (req.method === "POST" && pathname === "/api/open-plugin-dir") {
+    try {
+      const { dir } = await readReqJson(req);
+      const result = openPluginFolderInOs(dir);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: true, dirPath: result.dirPath }));
+    } catch (err) {
+      const status = err && err.statusCode === 400 ? 400 : 500;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: false, error: err.message }));
+    }
     return;
   }
 

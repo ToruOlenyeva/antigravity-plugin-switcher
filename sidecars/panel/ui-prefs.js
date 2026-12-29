@@ -292,6 +292,7 @@ function setLangPref(pref) {
 }
 
 function switchMainTab(tab) {
+  if (typeof closePluginDetail === "function") closePluginDetail({ silent: true });
   activeMainTab = tab === "preferences" ? "preferences" : "main";
   const mainEl = document.getElementById("mainView");
   const prefsEl = document.getElementById("preferencesView");

@@ -512,8 +512,10 @@ function getSystemState(query = {}) {
 
         installedPlugins.push({
           dir,
+          dirPath: path.join(PLUGINS_DIR, dir),
           name: manifest.name || dir,
           displayName: manifest.displayName || manifest.name || dir,
+          version: manifest.version ? String(manifest.version) : "",
           description: manifest.description || "本地安装的 Antigravity 插件",
           enabled: isEnabled,
           protected: PROTECTED_PLUGINS.has(dir),

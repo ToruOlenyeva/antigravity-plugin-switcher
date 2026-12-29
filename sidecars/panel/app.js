@@ -182,6 +182,9 @@
       if (state.plugins && state.plugins.length > 0) {
         renderPluginCards();
       }
+      if (typeof refreshPluginDetailViewState === "function" && typeof activeDetailDir !== "undefined" && activeDetailDir) {
+        if (typeof renderPluginDetail === "function") renderPluginDetail();
+      }
     }
 
     function toggleLanguage() {
@@ -877,6 +880,169 @@
       }
     }
 
+    async function applyPluginToggleChange(pluginDir, nextVal, sourceCheckbox = null, sourceCard = null) {
+      const urlParams = new URLSearchParams(window.location.search);
+      const convId = (window.sidecar && window.sidecar.conversationId) || urlParams.get("conversationId") || "";
+
+      // 批量模式分支
+      if (isBatchMode) {
+        if (batchSelectedProjectIds.size === 0) {
+          showToast(I18N[currentLang].toastSelectBatchFirst);
+          if (sourceCheckbox) sourceCheckbox.checked = !nextVal;
+          if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+          return;
+        }
+
+        localEditedPlugins[pluginDir] = nextVal;
+        if (sourceCard) {
+          if (nextVal) sourceCard.classList.remove("disabled");
+          else sourceCard.classList.add("disabled");
+        }
+        if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+
+        try {
+          const res = await fetch("/api/batch-set-plugin-state", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              projectIds: Array.from(batchSelectedProjectIds),
+              pluginDir,
+              enabled: nextVal,
+              hostActiveId: lastHostActiveId,
+              conversationId: convId
+            })
+          });
+
+          if (!res.ok) {
+            const textErr = await res.text();
+            throw new Error(`${I18N[currentLang].serverError || "Server error"} (${res.status}): ${textErr}`);
+          }
+
+          const data = await res.json();
+          if (data.success) {
+            state.profiles = data.profiles;
+            updateResetBtnVisibility();
+            updateStatusNote();
+            updateFilterBarUI();
+            if (!sourceCard) renderPluginCards();
+            if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+
+            const count = data.updatedCount || batchSelectedProjectIds.size;
+            if (data.runtimeSynced) {
+              showToast(I18N[currentLang].toastBatchSynced.replace("{count}", count));
+            } else {
+              showToast(I18N[currentLang].toastBatchSaved.replace("{count}", count));
+            }
+          } else {
+            showToast(I18N[currentLang].errorModify + (data.error || I18N[currentLang].unknownError || "Unknown error"));
+            localEditedPlugins[pluginDir] = !nextVal;
+            if (sourceCheckbox) sourceCheckbox.checked = !nextVal;
+            if (sourceCard) {
+              if (!nextVal) sourceCard.classList.remove("disabled");
+              else sourceCard.classList.add("disabled");
+            } else {
+              renderPluginCards();
+            }
+            updateResetBtnVisibility();
+            updateStatusNote();
+            updateFilterBarUI();
+            if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+          }
+        } catch (err) {
+          showToast(I18N[currentLang].errorRequest + err.message);
+          localEditedPlugins[pluginDir] = !nextVal;
+          if (sourceCheckbox) sourceCheckbox.checked = !nextVal;
+          if (sourceCard) {
+            if (!nextVal) sourceCard.classList.remove("disabled");
+            else sourceCard.classList.add("disabled");
+          } else {
+            renderPluginCards();
+          }
+          updateResetBtnVisibility();
+          updateStatusNote();
+          updateFilterBarUI();
+          if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+        }
+        return;
+      }
+
+      // 单项目模式
+      localEditedPlugins[pluginDir] = nextVal;
+      if (sourceCard) {
+        if (nextVal) sourceCard.classList.remove("disabled");
+        else sourceCard.classList.add("disabled");
+      }
+
+      // 核心：拨动开关后秒级刷新「恢复默认」按钮显隐、状态说明与筛选计数
+      updateResetBtnVisibility();
+      updateStatusNote();
+      updateFilterBarUI();
+      if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+
+      try {
+        const res = await fetch("/api/set-plugin-state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId: currentSelectedId,
+            pluginDir,
+            enabled: nextVal,
+            hostActiveId: lastHostActiveId,
+            conversationId: convId
+          })
+        });
+
+        if (!res.ok) {
+          const textErr = await res.text();
+          throw new Error(`${I18N[currentLang].serverError || "Server error"} (${res.status}): ${textErr}`);
+        }
+
+        const data = await res.json();
+        if (data.success) {
+          state.profiles = data.profiles;
+          updateResetBtnVisibility();
+          updateStatusNote();
+          updateFilterBarUI();
+          if (!sourceCard) renderPluginCards();
+          if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+
+          if (data.runtimeSynced) {
+            showToast(I18N[currentLang].toastRuntimeSynced);
+          } else {
+            showToast(I18N[currentLang].toastProfileSaved);
+          }
+        } else {
+          showToast((I18N[currentLang].errorModify || "修改失败: ") + (data.error || I18N[currentLang].unknownError || "Unknown error"));
+          localEditedPlugins[pluginDir] = !nextVal;
+          if (sourceCheckbox) sourceCheckbox.checked = !nextVal;
+          if (sourceCard) {
+            if (!nextVal) sourceCard.classList.remove("disabled");
+            else sourceCard.classList.add("disabled");
+          } else {
+            renderPluginCards();
+          }
+          updateResetBtnVisibility();
+          updateStatusNote();
+          updateFilterBarUI();
+          if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+        }
+      } catch (err) {
+        showToast((I18N[currentLang].errorRequest || "请求失败: ") + err.message);
+        localEditedPlugins[pluginDir] = !nextVal;
+        if (sourceCheckbox) sourceCheckbox.checked = !nextVal;
+        if (sourceCard) {
+          if (!nextVal) sourceCard.classList.remove("disabled");
+          else sourceCard.classList.add("disabled");
+        } else {
+          renderPluginCards();
+        }
+        updateResetBtnVisibility();
+        updateStatusNote();
+        updateFilterBarUI();
+        if (typeof refreshPluginDetailViewState === "function") refreshPluginDetailViewState();
+      }
+    }
+
     function renderPluginCards() {
       const container = document.getElementById("pluginList");
       container.innerHTML = "";
@@ -967,141 +1133,17 @@
         checkbox.checked = Boolean(localEditedPlugins[p.dir]);
         checkbox.disabled = p.protected;
 
-        checkbox.onchange = async () => {
-          const nextVal = checkbox.checked;
-          const urlParams = new URLSearchParams(window.location.search);
-          const convId = (window.sidecar && window.sidecar.conversationId) || urlParams.get("conversationId") || "";
-
-          // 批量模式分支
-          if (isBatchMode) {
-            if (batchSelectedProjectIds.size === 0) {
-              showToast(I18N[currentLang].toastSelectBatchFirst);
-              checkbox.checked = !nextVal;
-              return;
-            }
-
-            localEditedPlugins[p.dir] = nextVal;
-            if (nextVal) card.classList.remove("disabled");
-            else card.classList.add("disabled");
-
-            try {
-              const res = await fetch("/api/batch-set-plugin-state", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  projectIds: Array.from(batchSelectedProjectIds),
-                  pluginDir: p.dir,
-                  enabled: nextVal,
-                  hostActiveId: lastHostActiveId,
-                  conversationId: convId
-                })
-              });
-
-              if (!res.ok) {
-                const textErr = await res.text();
-                throw new Error(`${I18N[currentLang].serverError || "Server error"} (${res.status}): ${textErr}`);
-              }
-
-              const data = await res.json();
-              if (data.success) {
-                state.profiles = data.profiles;
-                updateResetBtnVisibility();
-                updateStatusNote();
-                updateFilterBarUI();
-
-                const count = data.updatedCount || batchSelectedProjectIds.size;
-                if (data.runtimeSynced) {
-                  showToast(I18N[currentLang].toastBatchSynced.replace("{count}", count));
-                } else {
-                  showToast(I18N[currentLang].toastBatchSaved.replace("{count}", count));
-                }
-              } else {
-                showToast(I18N[currentLang].errorModify + (data.error || I18N[currentLang].unknownError || "Unknown error"));
-                checkbox.checked = !nextVal;
-                localEditedPlugins[p.dir] = !nextVal;
-                if (!nextVal) card.classList.remove("disabled");
-                else card.classList.add("disabled");
-                updateResetBtnVisibility();
-                updateStatusNote();
-                updateFilterBarUI();
-              }
-            } catch (err) {
-              showToast(I18N[currentLang].errorRequest + err.message);
-              checkbox.checked = !nextVal;
-              localEditedPlugins[p.dir] = !nextVal;
-              if (!nextVal) card.classList.remove("disabled");
-              else card.classList.add("disabled");
-              updateResetBtnVisibility();
-              updateStatusNote();
-              updateFilterBarUI();
-            }
-            return;
-          }
-
-          // 单项目模式
-          localEditedPlugins[p.dir] = nextVal;
-          if (nextVal) {
-            card.classList.remove("disabled");
-          } else {
-            card.classList.add("disabled");
-          }
-
-          // 核心：拨动开关后秒级刷新「恢复默认」按钮显隐、状态说明与筛选计数
-          updateResetBtnVisibility();
-          updateStatusNote();
-          updateFilterBarUI();
-
-          try {
-            const res = await fetch("/api/set-plugin-state", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                projectId: currentSelectedId,
-                pluginDir: p.dir,
-                enabled: nextVal,
-                hostActiveId: lastHostActiveId,
-                conversationId: convId
-              })
-            });
-
-            if (!res.ok) {
-              const textErr = await res.text();
-              throw new Error(`${I18N[currentLang].serverError || "Server error"} (${res.status}): ${textErr}`);
-            }
-
-            const data = await res.json();
-            if (data.success) {
-              state.profiles = data.profiles;
-              updateResetBtnVisibility();
-              updateStatusNote();
-              updateFilterBarUI();
-
-              if (data.runtimeSynced) {
-                showToast(I18N[currentLang].toastRuntimeSynced);
-              } else {
-                showToast(I18N[currentLang].toastProfileSaved);
-              }
-            } else {
-              showToast((I18N[currentLang].errorModify || "修改失败: ") + (data.error || I18N[currentLang].unknownError || "Unknown error"));
-              checkbox.checked = !nextVal;
-              localEditedPlugins[p.dir] = !nextVal;
-              if (!nextVal) card.classList.remove("disabled");
-              else card.classList.add("disabled");
-              updateResetBtnVisibility();
-              updateStatusNote();
-              updateFilterBarUI();
-            }
-          } catch (err) {
-            showToast((I18N[currentLang].errorRequest || "请求失败: ") + err.message);
-            checkbox.checked = !nextVal;
-            localEditedPlugins[p.dir] = !nextVal;
-            if (!nextVal) card.classList.remove("disabled");
-            else card.classList.add("disabled");
-            updateResetBtnVisibility();
-            updateStatusNote();
-            updateFilterBarUI();
-          }
+        checkbox.onchange = () => {
+          applyPluginToggleChange(p.dir, checkbox.checked, checkbox, card);
         };
+
+        card.addEventListener("click", (ev) => {
+          if (ev.target.closest(".switch, input, button, a")) return;
+          if (typeof openPluginDetail === "function") openPluginDetail(p.dir);
+        });
+        card.addEventListener("contextmenu", (ev) => {
+          if (typeof showPluginContextMenu === "function") showPluginContextMenu(ev, p);
+        });
 
         const slider = document.createElement("span");
         slider.className = "slider";
@@ -1280,6 +1322,9 @@
           updateStatusNote();
           renderPluginCards();
         }
+      }
+      if (typeof refreshPluginDetailViewState === "function") {
+        refreshPluginDetailViewState();
       }
     }
 
